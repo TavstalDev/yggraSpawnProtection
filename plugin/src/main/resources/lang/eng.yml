@@ -1,0 +1,14 @@
+player-protected: "%prefix% &aYou are protected against pvp for &f%time%&a."
+protection-expired: "%prefix% &cYour pvp protection has expired."
+target-protected: "%prefix% &e%player% &cis under pvp protection."
+you-are-protected: "%prefix% &cYou cannot attack players while you are protected."
+action-bar-protected: "&aYou are protected for &f%time%."
+action-bar-unprotected: "&cYou are no longer protected."
+
+time:
+  days: "%time% days"
+  hours: "%time% hours"
+  minutes: "%time% minutes"
+  seconds: "%time% seconds"
+
+file-version: 2
