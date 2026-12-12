@@ -24,6 +24,7 @@ updates:
       - dependency-name: "io.papermc.paper:paper-api"
       - dependency-name: "gradle-wrapper"
       - dependency-name: "com.gradleup.shadow"
+      - dependency-name: "com.sk89q.worldguard"
 
   # 2. Keep GitHub Actions workflows up to date
   - package-ecosystem: "github-actions"
