@@ -1,0 +1,11 @@
+main: com.github.TavstalDev.spawnProtection.SpawnProtection
+version: '1.2.0'
+api-version: '1.13'
+
+name: YggraSpawnProtection
+prefix: YggraSpawnProtection
+authors: [ Tavstal ]
+description: Simple spawn protection plugin
+website: https://tavstal.eu/
+softdepend:
+  - WorldGuard

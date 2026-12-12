@@ -1,15 +1,13 @@
-package io.github.tavstaldev.spawnProtection.events;
+package com.github.TavstalDev.spawnProtection.events;
 
-import com.sk89q.worldedit.bukkit.BukkitAdapter;
-import com.sk89q.worldguard.WorldGuard;
-import com.sk89q.worldguard.protection.ApplicableRegionSet;
-import com.sk89q.worldguard.protection.flags.StateFlag;
-import com.sk89q.worldguard.protection.regions.RegionContainer;
-import com.sk89q.worldguard.protection.regions.RegionQuery;
-import io.github.tavstaldev.spawnProtection.SpawnProtection;
-import io.github.tavstaldev.spawnProtection.managers.PlayerCacheManager;
-import io.github.tavstaldev.spawnProtection.utils.TimeUtil;
-import io.github.tavstaldev.spawnProtection.utils.VanishUtil;
+import com.github.TavstalDev.spawnProtection.SpawnProtection;
+import com.github.TavstalDev.spawnProtection.common.IWorldGuardHandler;
+import com.github.TavstalDev.spawnProtection.managers.PlayerCacheManager;
+import com.github.TavstalDev.spawnProtection.utils.TimeUtil;
+import com.github.TavstalDev.spawnProtection.utils.VanishUtil;
+import com.github.TavstalDev.yggraLib.api.localization.ITranslationService;
+import com.github.TavstalDev.yggraLib.api.utils.MapUtil;
+import com.github.TavstalDev.yggraLib.bukkit.services.IChatService;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
@@ -18,28 +16,43 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
-import java.util.Map;
+import java.util.UUID;
 
 /**
  * Event listener for handling player-related events in the SpawnProtection plugin.
- * This class listens to various player events and applies spawn protection logic.
+ * <p>
+ * Applies spawn protection when players leave protected WorldGuard regions, blocks PvP damage
+ * involving protected players, and keeps the player cache in sync with teleports and disconnects.
+ * </p>
  */
 public class PlayerEventListener implements Listener {
 
+    private final SpawnProtection plugin;
+    private final ITranslationService translator;
+    private final IChatService chatService;
+
     /**
-     * Initializes the event listener by registering it with the Bukkit plugin manager.
+     * Creates the listener and registers it with the Bukkit plugin manager.
+     *
+     * @param plugin the plugin instance that provides services and configuration
      */
-    public static void init() {
-        Bukkit.getPluginManager().registerEvents(new PlayerEventListener(), SpawnProtection.Instance);
+    public PlayerEventListener(SpawnProtection plugin) {
+        this.plugin = plugin;
+        this.translator = plugin.getService(ITranslationService.class);
+        this.chatService = plugin.getService(IChatService.class);
+        Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
     /**
-     * Handles the PlayerMoveEvent to manage spawn protection logic when a player moves.
+     * Grants spawn protection when a player leaves a region with the spawn protection flag enabled.
+     * <p>
+     * Only survival and adventure players are considered. Vanished players and the first movement
+     * after a teleport are ignored.
+     * </p>
      *
      * @param event The PlayerMoveEvent triggered when a player moves.
      */
@@ -54,7 +67,7 @@ public class PlayerEventListener implements Listener {
         if (VanishUtil.isVanished(player))
             return;
 
-        var playerId = player.getUniqueId();
+        UUID playerId = player.getUniqueId();
 
         // Ignore if the player is teleported
         if (PlayerCacheManager.isTeleporting(playerId)) {
@@ -62,35 +75,27 @@ public class PlayerEventListener implements Listener {
             return;
         }
 
-        var isUnderProtection = PlayerCacheManager.isProtected(playerId);
+        Boolean isUnderProtection = PlayerCacheManager.isProtected(playerId);
         if (isUnderProtection != null && !isUnderProtection) {
             // Protection has expired, return
             return;
         }
 
-        RegionContainer container = WorldGuard.getInstance().getPlatform().getRegionContainer();
-        RegionQuery query = container.createQuery();
-
-        ApplicableRegionSet fromRegions = query.getApplicableRegions(BukkitAdapter.adapt(event.getFrom()));
-        ApplicableRegionSet toRegions = query.getApplicableRegions(BukkitAdapter.adapt(event.getTo()));
-
-        // Check if the player is leaving a region with spawn protection enabled
-        if (fromRegions.getRegions().stream().noneMatch(region -> region.getFlag(SpawnProtection.EnableSpawnProtectionFlag) == StateFlag.State.ALLOW))
-            return;
-        if (toRegions.getRegions().stream().anyMatch(region -> region.getFlag(SpawnProtection.EnableSpawnProtectionFlag) == StateFlag.State.ALLOW))
+        IWorldGuardHandler wgHandler = SpawnProtection.instance.getWorldGuardHandler();
+        if (!wgHandler.isInProtectedZone(event.getFrom()) || wgHandler.isInProtectedZone(event.getTo()))
             return;
 
         // Apply spawn protection for x seconds
-        long milisec = SpawnProtection.config().protectionDuration * 1000L;
-        var currentTime = System.currentTimeMillis();
+        long milisec = plugin.config().protectionDuration * 1000L;
+        long currentTime = System.currentTimeMillis();
         PlayerCacheManager.setProtection(player.getUniqueId(), currentTime + milisec);
         if (isUnderProtection != null) // Prevent spamming the message
             return;
-        SpawnProtection.Instance.sendLocalizedMsg(player, "player-protected", Map.of("time", TimeUtil.formatDate(player, milisec)));
+        chatService.sendLocalizedMsg(player, "player-protected", MapUtil.of("time", TimeUtil.formatDate(player, milisec, translator)));
     }
 
     /**
-     * Handles the PlayerTeleportEvent to mark a player as teleporting.
+     * Marks a player as teleporting so the resulting movement event is ignored.
      *
      * @param event The PlayerTeleportEvent triggered when a player teleports.
      */
@@ -100,23 +105,29 @@ public class PlayerEventListener implements Listener {
     }
 
     /**
-     * Handles the EntityDamageByEntityEvent to manage spawn protection logic during player interactions.
-     * This method ensures that protected players cannot be damaged and notifies the involved entities accordingly.
+     * Handles the EntityDamageByEntityEvent to enforce spawn protection during PvP interactions.
+     * <p>
+     * Prevents protected players from taking damage, prevents protected players from damaging
+     * others, and resolves projectile shooters so arrows and similar projectiles follow the same
+     * rules. The involved players are notified when an attack is blocked.
+     * </p>
      *
      * @param event The EntityDamageByEntityEvent triggered when an entity damages another entity.
      */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerEntityDamage(EntityDamageByEntityEvent event) {
-        // Exit if the event is already cancelled
+        // Exit if the event is already canceled
         if (event.isCancelled())
             return;
 
         // Exit if the damaged entity is not a player
-        if (!(event.getEntity() instanceof Player player))
+        if (!(event.getEntity() instanceof Player))
         {
-            if (!(event.getDamager() instanceof Player damager))
+            if (!(event.getDamager() instanceof Player))
                 return;
-            var isProtected = PlayerCacheManager.isProtected(damager.getUniqueId());
+            Player damager = (Player)event.getDamager();
+
+            Boolean isProtected = PlayerCacheManager.isProtected(damager.getUniqueId());
             if (isProtected == null)
                 return;
 
@@ -128,18 +139,20 @@ public class PlayerEventListener implements Listener {
             event.setCancelled(true);
             return;
         }
+        Player player = (Player)event.getEntity();
 
         // Check if the damaged player is under protection
-        var isProtected = PlayerCacheManager.isProtected(player.getUniqueId());
+        Boolean isProtected = PlayerCacheManager.isProtected(player.getUniqueId());
 
         // Handle non-player damagers
         Player damager = null;
-        if (event.getDamager() instanceof Player p) {
-            damager = p;
+        if (event.getDamager() instanceof Player) {
+            damager = (Player)event.getDamager();
         }
-        else if (event.getDamager() instanceof Projectile projectile) {
-            if (projectile.getShooter() instanceof Player p) {
-                damager = p;
+        else if (event.getDamager() instanceof Projectile) {
+            Projectile projectile = (Projectile)event.getDamager();
+            if (projectile.getShooter() instanceof Player) {
+                damager = (Player) projectile.getShooter();
             }
         }
 
@@ -162,10 +175,10 @@ public class PlayerEventListener implements Listener {
             return;
 
         // Check if the damager is under protection
-        var isDamagerProtected = PlayerCacheManager.isProtected(damager.getUniqueId());
+        Boolean isDamagerProtected = PlayerCacheManager.isProtected(damager.getUniqueId());
         if (isDamagerProtected != null && isDamagerProtected) {
             // Notify the damager that they are protected and cancel the event
-            SpawnProtection.Instance.sendLocalizedMsg(damager, "you-are-protected");
+            chatService.sendLocalizedMsg(damager, "you-are-protected");
             event.setCancelled(true);
             return;
         }
@@ -183,28 +196,18 @@ public class PlayerEventListener implements Listener {
         event.setCancelled(true);
 
         // Notify the damager that the target is protected
-        SpawnProtection.Instance.sendLocalizedMsg(damager, "target-protected", Map.of("player", player.getName()));
+        chatService.sendLocalizedMsg(damager, "target-protected", MapUtil.of("player", player.getName()));
     }
 
     /**
-     * Handles the PlayerJoinEvent to unmark a player from the removal list.
-     *
-     * @param event The PlayerJoinEvent triggered when a player joins the server.
-     */
-    @EventHandler
-    public void onJoin(PlayerJoinEvent event) {
-        var playerId = event.getPlayer().getUniqueId();
-        if (PlayerCacheManager.isMarkedForRemoval(playerId))
-            PlayerCacheManager.unmarkForRemoval(playerId);
-    }
-
-    /**
-     * Handles the PlayerQuitEvent to mark a player for removal.
+     * Clears cached protection and teleport state when a player leaves the server.
      *
      * @param event The PlayerQuitEvent triggered when a player leaves the server.
      */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        PlayerCacheManager.markForRemoval(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        PlayerCacheManager.removeProtection(uuid);
+        PlayerCacheManager.removeTeleporting(uuid);
     }
 }
