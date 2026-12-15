@@ -2,7 +2,7 @@ plugins {}
 
 allprojects {
     group = "com.github.TavstalDev"
-    version = "1.2.0"
+    version = "1.2.1"
 }
 
 val jetbrainsAnnotationsVersion = project.property("jetbrainsAnnotationsVersion") as String
