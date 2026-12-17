@@ -1,10 +1,12 @@
 # YggraSpawnProtection
 
-![Release (latest by date)](https://img.shields.io/github/v/release/TavstalDev/yggraSpawnProtection?style=plastic-square)
-![Workflow Status](https://img.shields.io/github/actions/workflow/status/TavstalDev/yggraSpawnProtection/release.yml?branch=stable&label=build&style=plastic-square)
-![License](https://img.shields.io/github/license/TavstalDev/yggraSpawnProtection?style=plastic-square)
+![Workflow](https://img.shields.io/github/actions/workflow/status/TavstalDev/yggraSpawnProtection/release.yml?branch=stable&label=build&style=plastic-square)
+![CodeFactor](https://www.codefactor.io/repository/github/TavstalDev/yggraSpawnProtection/badge)
+![Release](https://img.shields.io/github/v/release/TavstalDev/yggraSpawnProtection?style=plastic-square)
 ![Downloads](https://img.shields.io/github/downloads/TavstalDev/yggraSpawnProtection/total?style=plastic-square)
 ![Issues](https://img.shields.io/github/issues/TavstalDev/yggraSpawnProtection?style=plastic-square)
+![Code Size](https://img.shields.io/github/languages/code-size/TavstalDev/yggraSpawnProtection)
+![License](https://img.shields.io/github/license/TavstalDev/yggraSpawnProtection)
 
 ## Description
 
